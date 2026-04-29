@@ -1,0 +1,71 @@
+services:
+  # PHP-FPM アプリケーションサーバー
+  app:
+    build:
+      context: docker/php
+      dockerfile: Dockerfile
+    container_name: textmemo_app
+    volumes:
+      - .:/var/www/html
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/custom.ini
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - textmemo
+
+  # nginx リバースプロキシ
+  web:
+    build:
+      context: docker/nginx
+      dockerfile: Dockerfile
+    container_name: textmemo_web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      - app
+    networks:
+      - textmemo
+
+  # MySQL 8 データベース
+  db:
+    image: mysql:8.0
+    container_name: textmemo_db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootsecret
+      MYSQL_DATABASE: textmemo
+      MYSQL_USER: textmemo
+      MYSQL_PASSWORD: secret
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/my.cnf:/etc/mysql/conf.d/my.cnf
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "textmemo",
+          "-psecret",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - textmemo
+
+networks:
+  textmemo:
+    driver: bridge
+
+volumes:
+  mysql_data:
+    driver: local
